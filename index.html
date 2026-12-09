@@ -1,0 +1,210 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>臺中市立清水高中大事紀整理平台</title>
+<link rel="stylesheet" href="assets/style.css">
+</head>
+<body>
+<header class="top">
+  <div>
+    <h1>臺中市立清水高中大事紀整理平台</h1>
+    <p class="sub">上傳行政會議各單位工作報告 → 依「大事紀要點」九大類篩選 → 審查（通過／修訂／不通過）→ 匯出</p>
+  </div>
+  <button class="ghost" id="btnHelp">使用說明</button>
+</header>
+
+<main>
+  <!-- 1. 上傳 -->
+  <section class="card">
+    <h2><span class="step">1</span>上傳工作報告</h2>
+    <div id="drop" class="drop">
+      <p><strong>拖曳檔案到這裡</strong>，或 <label class="link">點此選擇檔案<input type="file" id="fileInput" multiple accept=".docx,.pdf,.txt,.md,.html,.htm,.xlsx,.xls,.csv,.odt,.doc,.rtf" hidden></label></p>
+      <p class="muted">支援 Word（.doc／.docx）、PDF（文字型）、純文字（.txt，UTF-8 或 Big5）、網頁（.html）、Excel／CSV、RTF。掃描影像 PDF 無法讀取文字；有密碼保護的檔案請先解除。</p>
+    </div>
+    <div class="field-row">
+      <label>會議日期 <input type="date" id="meetingDate"></label>
+      <label class="chk"><input type="checkbox" id="useMeetingDate"> 內文找不到日期時，以會議日期代入（會標示 ※）</label>
+    </div>
+    <ul id="fileList" class="filelist"></ul>
+  </section>
+
+  <!-- 2. 篩選設定 -->
+  <section class="card">
+    <h2><span class="step">2</span>篩選方式</h2>
+    <div class="modes">
+      <label class="mode"><input type="radio" name="mode" value="rule" checked>
+        <div><strong>規則比對（預設）</strong><br><span class="muted">免費、離線、資料不外傳。依九大類關鍵字評分，並檢查「縣市級以上」、「預告／宣導語氣」等條件。結果較寬，需人工審查。</span></div></label>
+      <label class="mode"><input type="radio" name="mode" value="ai">
+        <div><strong>AI 判讀（Claude／ChatGPT／Gemini）</strong><br><span class="muted">理解語意、自動改寫紀要、判斷是否「重大」較準確。需<b>付費</b>申請任一家的 API 金鑰，會將報告文字傳送至該公司處理，依用量計費。</span></div></label>
+    </div>
+    <div class="field-row">
+      <label>靈敏度
+        <select id="sensitivity">
+          <option value="loose">寬鬆（寧可多列）</option>
+          <option value="normal" selected>一般</option>
+          <option value="strict">嚴格（只列明確項目）</option>
+        </select></label>
+      <label>日期格式
+        <select id="dateFormat">
+          <option value="roc">民國 115年11月8日</option>
+          <option value="rocdot">民國 115.11.08</option>
+          <option value="ad">西元 2026-11-08</option>
+        </select></label>
+    </div>
+    <div id="aiBox" class="aibox" hidden>
+      <div class="paynote">💰 <b>提醒：API 金鑰需付費取得。</b>AI 判讀要向 Anthropic（Claude）、OpenAI（ChatGPT）或 Google（Gemini）申請 API 金鑰，並綁定信用卡或預先儲值，依使用量計費。這和 ChatGPT Plus、Gemini 等網頁版訂閱是分開的，有訂閱也不能直接使用。不想付費的話，請使用「規則比對」，完全免費。</div>
+      <div class="field-row">
+        <label>AI 服務
+          <select id="provider">
+            <option value="claude">Claude（Anthropic）</option>
+            <option value="openai">ChatGPT（OpenAI）</option>
+            <option value="gemini">Gemini（Google）</option>
+          </select></label>
+        <label class="grow"><span id="keyLabel">API 金鑰</span> <input type="password" id="apiKey" autocomplete="off"></label>
+      </div>
+      <div class="field-row">
+        <label class="grow">模型 <input type="text" id="model" list="modelList" autocomplete="off"></label>
+        <datalist id="modelList"></datalist>
+        <button class="ghost" id="btnListModels" type="button">用金鑰查詢可用模型</button>
+      </div>
+      <label class="chk"><input type="checkbox" id="rememberKey"> 在這台電腦記住金鑰（三種服務各自保存於瀏覽器本機，不會上傳到其他地方）</label>
+      <p class="muted" id="keyHelp"></p>
+    </div>
+    <details class="kw">
+      <summary>調整九大類關鍵字（進階）</summary>
+      <p class="muted">以逗號分隔。一般字 2 分；前加 <code>*</code> 為強關鍵字 3 分；前加 <code>~</code> 為弱關鍵字 1 分；前加 <code>-</code> 為排除字（扣 3 分）。修改後自動儲存於本機。</p>
+      <div id="kwEditor"></div>
+      <button class="ghost" id="btnResetKw">還原預設關鍵字</button>
+    </details>
+    <div class="actions">
+      <button class="primary" id="btnRun">開始篩選</button>
+      <span id="runStatus" class="muted"></span>
+    </div>
+  </section>
+
+  <!-- 3. 審查 -->
+  <section class="card">
+    <h2><span class="step">3</span>審查與匯出 <span id="countBadge" class="badge">0 筆</span></h2>
+    <div class="toolbar">
+      <select id="fCat"><option value="">全部類別</option></select>
+      <select id="fReview">
+        <option value="">全部審查狀態</option><option value="未審">未審</option><option value="提會討論">提會討論</option><option value="通過">通過</option><option value="修訂">修訂</option><option value="不通過">不通過</option>
+      </select>
+      <select id="fConf"><option value="">全部信心</option><option>高</option><option>中</option><option>低</option></select>
+      <input type="search" id="fText" placeholder="搜尋內容、單位…">
+      <span class="sep"></span>
+      <button class="ghost" id="btnSort">依日期排序</button>
+      <button class="ghost" id="btnAdd">＋ 手動新增</button>
+      <select id="bulk">
+        <option value="">批次操作…</option>
+        <option value="passHigh">高信心未審 → 通過</option>
+        <option value="selMeeting">勾選項目 → 提會討論</option>
+        <option value="selPass">勾選項目 → 通過</option>
+        <option value="selRevise">勾選項目 → 修訂</option>
+        <option value="selReject">勾選項目 → 不通過</option>
+        <option value="selDelete">刪除勾選項目</option>
+        <option value="clearAll">清空全部結果</option>
+      </select>
+    </div>
+    <div class="tablewrap">
+      <table id="tbl">
+        <thead><tr>
+          <th class="c-chk"><input type="checkbox" id="chkAll"></th>
+          <th class="c-date">日期</th>
+          <th class="c-cat">符合類別</th>
+          <th class="c-unit">負責處室</th>
+          <th>內容紀要</th>
+          <th class="c-src">來源／判斷依據</th>
+          <th class="c-rev">審查結果</th>
+          <th class="c-com">審查意見</th>
+          <th class="c-del"></th>
+        </tr></thead>
+        <tbody></tbody>
+      </table>
+      <p id="empty" class="empty">尚無資料。請先上傳工作報告並按「開始篩選」。</p>
+    </div>
+    <div class="actions export">
+      <label>匯出範圍
+        <select id="exportScope">
+          <option value="draft" selected>會議討論用總表（只列「未審」與「提會討論」，審查結果留白）</option>
+          <option value="approved">定稿：只匯出「通過」與「修訂」</option>
+          <option value="all">全部（含目前審查結果）</option>
+          <option value="view">目前篩選結果</option>
+        </select></label>
+      <button class="primary" id="btnXlsx">匯出 Excel</button>
+      <button class="ghost" id="btnDocx">匯出 Word</button>
+      <button class="ghost" id="btnCsv">匯出 CSV</button>
+      <button class="ghost" id="btnPrint">列印／存 PDF</button>
+      <span class="sep"></span>
+      <button class="ghost" id="btnSaveProj">儲存進度檔</button>
+      <label class="ghost btnlike">載入進度檔<input type="file" id="projInput" accept=".json" hidden></label>
+      <label class="ghost btnlike" title="在會議討論用總表（Excel）填好審查結果後匯回">匯入會議審查結果（Excel）<input type="file" id="reviewInput" accept=".xlsx,.xls" hidden></label>
+    </div>
+    <div class="cloud">
+      <div class="cloud-head"><strong>☁ 雲端累積存檔（Google 雲端硬碟）</strong>
+        <span class="muted">把「通過」與「修訂」的項目存進雲端的「大事紀累積總表」，每次會議都往下累積；同一筆重複存只會更新、不會重複。</span></div>
+      <div class="field-row">
+        <label class="chk"><input type="radio" name="cloudMode" value="folder" checked> <b>方式一：存到雲端硬碟資料夾（建議，最簡單）</b></label>
+        <label class="chk"><input type="radio" name="cloudMode" value="script"> 方式二：Google 試算表連線（進階）</label>
+      </div>
+      <div id="cloudFolderBox">
+        <div class="field-row">
+          <button class="ghost" id="btnPickFolder" type="button">選擇雲端硬碟資料夾</button>
+          <span id="folderName" class="muted">尚未選擇</span>
+          <button class="primary" id="btnFolderSave" type="button">存到雲端</button>
+        </div>
+        <p class="muted">需在這台電腦安裝「Google 雲端硬碟電腦版」並登入承辦人帳號（安裝後會多一個「Google Drive」磁碟）。第一次按「選擇雲端硬碟資料夾」，選「我的雲端硬碟」裡的大事紀資料夾，再按「允許」即可；平台會記住，之後每次只要按「存到雲端」。累積總表是 Excel 檔，會自動同步到雲端。請使用 Chrome 或 Edge 瀏覽器。</p>
+      </div>
+      <div id="cloudScriptBox" hidden>
+        <div class="field-row">
+          <label class="grow">雲端網址 <input type="text" id="cloudUrl" placeholder="https://script.google.com/macros/s/……/exec" autocomplete="off"></label>
+          <label>通行碼 <input type="password" id="cloudToken" autocomplete="off" style="width:140px"></label>
+          <button class="ghost" id="btnCloudTest" type="button">測試連線</button>
+          <button class="primary" id="btnCloudSave" type="button">存到雲端</button>
+          <a id="cloudLink" href="#" target="_blank" rel="noopener" hidden>開啟雲端總表 ↗</a>
+        </div>
+        <p class="muted">不需安裝任何軟體、可在任何電腦使用，但第一次要照「雲端存檔」資料夾中的〈雲端存檔設定步驟.txt〉設定 Google 試算表（約 5 分鐘）。</p>
+      </div>
+    </div>
+    <p id="exportStatus" class="muted" style="color:#1f5fae"></p>
+    <p class="muted"><b>建議流程：</b>承辦人先逐筆審查，可自行決定的直接選「通過／修訂／不通過」，需要會議決定的選「提會討論」→ 匯出「會議討論用總表」（只含未審與提會討論的項目）提行政會議 → 會議決議後，在本頁逐筆改選，或在總表 Excel 的「審查結果」欄填入 通過／修訂／不通過 後按「匯入會議審查結果」→ 內容紀要隨時可再修改（會標示「已修改」，可還原）→ 改選「定稿」匯出。</p>
+    <p class="muted">審查內容會自動暫存在這台電腦的瀏覽器中，關閉網頁後再開啟仍會保留；換電腦請用「儲存進度檔」。</p>
+  </section>
+</main>
+
+<datalist id="unitList">
+  <option>校長室</option><option>秘書室</option><option>教務處</option><option>學務處</option><option>總務處</option><option>輔導室</option>
+  <option>圖書館</option><option>實研處</option><option>人事室</option><option>會計室</option><option>教官室</option><option>家長會</option>
+</datalist>
+
+<dialog id="dlgOrig">
+  <h3>原文</h3>
+  <pre id="origText"></pre>
+  <form method="dialog"><button class="primary">關閉</button></form>
+</dialog>
+
+<dialog id="dlgHelp">
+  <h3>使用說明</h3>
+  <ol>
+    <li>把各處室的工作報告檔案拖進「上傳」區（可一次多個）。建議填入會議日期，系統會用它推算只寫「11月8日」這類日期的年份。</li>
+    <li>選擇篩選方式：<b>規則比對</b>免費且資料不外傳；<b>AI 判讀</b>較準確、紀要較精簡，但需 API 金鑰並會把文字送到 Anthropic。</li>
+    <li>按「開始篩選」。每筆會顯示符合類別、信心（高／中／低）與命中的關鍵字；點「看原文」可對照報告原句。</li>
+    <li>逐筆選擇審查結果：承辦人可自行決定的選<b>通過</b>、<b>修訂</b>（需修改，可直接改寫紀要並註明意見）或<b>不通過</b>；需要會議決定的選<b>提會討論</b>。</li>
+    <li>匯出「會議討論用總表」提行政會議（只含未審與提會討論的項目），會後再登錄結果。內容紀要隨時可修改，會標示「已修改」並可還原。</li>
+    <li>匯出 Excel／Word 送簽，或列印存成 PDF。</li>
+  </ol>
+  <p class="muted">提醒：比賽獲獎與表揚須達「縣市級以上」；系統若沒看到「縣、市、全國、國際」等字樣會標示提醒，請人工確認。</p>
+  <form method="dialog"><button class="primary">知道了</button></form>
+</dialog>
+
+<script src="lib/mammoth.browser.min.js"></script>
+<script src="lib/pdf.worker.min.js"></script>
+<script src="lib/pdf.min.js"></script>
+<script src="lib/xlsx.full.min.js"></script>
+<script src="assets/docreader.js"></script>
+<script src="assets/rules.js"></script>
+<script src="assets/app.js"></script>
+</body>
+</html>
