@@ -683,8 +683,9 @@
       rows.forEach(function (r) { r.cloudAt = now; });
       saveRows(); render();
       if (d.url) showSheetLink(d.url);
-      setStatus(d.unknown ? '已送出 ' + rows.length + ' 筆到雲端（瀏覽器無法讀取回應，請按「開啟雲端總表」確認）。'
-        : '✓ 已存到雲端：新增 ' + d.added + ' 筆、更新 ' + d.updated + ' 筆，雲端總表累積共 ' + d.total + ' 筆。');
+      var lm = await alsoLocal();
+      setStatus((d.unknown ? '已送出 ' + rows.length + ' 筆到雲端（瀏覽器無法讀取回應，請按「開啟雲端總表」確認）。'
+        : '✓ 已存到雲端：新增 ' + d.added + ' 筆、更新 ' + d.updated + ' 筆，雲端總表累積共 ' + d.total + ' 筆。') + lm);
     } catch (e) { setStatus('⚠ 存到雲端失敗：' + cloudErr(e)); }
   }
 
@@ -711,7 +712,7 @@
     } catch (e) { if (e.name !== 'AbortError') setStatus('⚠ 選擇資料夾失敗：' + e.message); }
   }
   // dir 只要有 getFileHandle / queryPermission / requestPermission 即可（方便測試）
-  async function saveToFolder(dir) {
+  async function saveToFolder(dir, isLocal) {
     if (dir.queryPermission && (await dir.queryPermission({ mode: 'readwrite' })) !== 'granted') {
       if ((await dir.requestPermission({ mode: 'readwrite' })) !== 'granted') throw new Error('沒有取得資料夾的寫入權限，請按「允許」');
     }
@@ -750,8 +751,7 @@
     try { w = await fh.createWritable(); }
     catch (e) { throw new Error('無法寫入「' + MASTER_NAME + '」，若檔案正用 Excel 開著，請先關閉再試'); }
     await w.write(out); await w.close();
-    var iso = now.toISOString(); rows.forEach(function (r) { r.cloudAt = iso; });
-    saveRows(); render();
+    if (!isLocal) { var iso = now.toISOString(); rows.forEach(function (r) { r.cloudAt = iso; }); saveRows(); render(); }
     return { added: added, updated: updated, total: old.length };
   }
   async function folderSave() {
@@ -759,8 +759,39 @@
       if (!state.dir) { setStatus('⚠ 請先按「選擇雲端硬碟資料夾」。'); return; }
       setStatus('存檔中…');
       var d = await saveToFolder(state.dir);
-      setStatus('✓ 已存到雲端資料夾「' + state.dir.name + '」的 ' + MASTER_NAME + '：新增 ' + d.added + ' 筆、更新 ' + d.updated + ' 筆，累積共 ' + d.total + ' 筆。');
+      var msg = '✓ 已存到雲端資料夾「' + state.dir.name + '」的 ' + MASTER_NAME + '：新增 ' + d.added + ' 筆、更新 ' + d.updated + ' 筆，累積共 ' + d.total + ' 筆。';
+      setStatus(msg + (await alsoLocal()));
     } catch (e) { setStatus('⚠ 存到雲端失敗：' + ((e && e.message) || e)); }
+  }
+  // ── 本機硬碟累積存檔（與雲端分開的資料夾）──
+  state.localDir = null;
+  async function loadLocal() {
+    try { state.localDir = await idbGet('localDir'); } catch (e) { state.localDir = null; }
+    $('#localName').textContent = state.localDir ? '已選擇：' + state.localDir.name : '尚未選擇';
+    $('#localWithCloud').checked = localStorage.getItem('dsj_local_with_cloud') === '1';
+  }
+  async function pickLocal() {
+    if (!window.showDirectoryPicker) { setStatus('⚠ 這個瀏覽器不支援選擇資料夾，請改用 Chrome 或 Edge 開啟平台。'); return; }
+    try {
+      var h = await window.showDirectoryPicker({ id: 'dsj-local', mode: 'readwrite' });
+      state.localDir = h; await idbSet('localDir', h);
+      $('#localName').textContent = '已選擇：' + h.name;
+      setStatus('✓ 已設定本機資料夾「' + h.name + '」。之後按「存到本機」即可。');
+    } catch (e) { if (e.name !== 'AbortError') setStatus('⚠ 選擇資料夾失敗：' + e.message); }
+  }
+  async function localSave() {
+    try {
+      if (!state.localDir) { setStatus('⚠ 請先按「選擇本機資料夾」。'); return; }
+      setStatus('存檔中…');
+      var d = await saveToFolder(state.localDir, true);
+      setStatus('✓ 已存到本機資料夾「' + state.localDir.name + '」的 ' + MASTER_NAME + '：新增 ' + d.added + ' 筆、更新 ' + d.updated + ' 筆，累積共 ' + d.total + ' 筆。');
+    } catch (e) { setStatus('⚠ 存到本機失敗：' + ((e && e.message) || e)); }
+  }
+  async function alsoLocal() {
+    if (!$('#localWithCloud').checked) return '';
+    if (!state.localDir) return '（本機備份未存：請先選擇本機資料夾）';
+    try { var d = await saveToFolder(state.localDir, true); return '本機備份也已更新（累積共 ' + d.total + ' 筆）。'; }
+    catch (e) { return '（本機備份失敗：' + ((e && e.message) || e) + '）'; }
   }
   function setCloudMode(m) {
     $('#cloudFolderBox').hidden = m !== 'folder'; $('#cloudScriptBox').hidden = m !== 'script';
@@ -871,7 +902,10 @@
     $('#btnSaveProj').addEventListener('click', function () {
       download(new Blob([JSON.stringify({ version: 1, savedAt: new Date().toISOString(), meetingDate: $('#meetingDate').value, rows: state.rows }, null, 1)], { type: 'application/json' }), '大事紀進度_' + stamp() + '.json');
     });
-    loadCloudCfg(); loadFolder();
+    loadCloudCfg(); loadFolder(); loadLocal();
+    $('#btnPickLocal').addEventListener('click', pickLocal);
+    $('#btnLocalSave').addEventListener('click', localSave);
+    $('#localWithCloud').addEventListener('change', function () { localStorage.setItem('dsj_local_with_cloud', this.checked ? '1' : '0'); });
     (function () { var c = {}; try { c = JSON.parse(localStorage.getItem(LS_CLOUD) || '{}'); } catch (e) {} var m = c.mode || 'folder'; var r = document.querySelector('input[name=cloudMode][value=' + m + ']'); if (r) r.checked = true; setCloudMode(m); })();
     document.querySelectorAll('input[name=cloudMode]').forEach(function (r) { r.addEventListener('change', function () { setCloudMode(this.value); }); });
     $('#btnPickFolder').addEventListener('click', pickFolder);
@@ -895,6 +929,6 @@
     });
   }
 
-  window.DSJApp = { state: state, addFiles: addFiles, run: run, render: render, saveToFolder: saveToFolder };
+  window.DSJApp = { state: state, addFiles: addFiles, run: run, render: render, saveToFolder: saveToFolder, localSave: localSave };
   document.addEventListener('DOMContentLoaded', init);
 })();

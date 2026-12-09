@@ -168,6 +168,17 @@
         <p class="muted">不需安裝任何軟體、可在任何電腦使用，但第一次要照「雲端存檔」資料夾中的〈雲端存檔設定步驟.txt〉設定 Google 試算表（約 5 分鐘）。</p>
       </div>
     </div>
+    <div class="cloud localbox">
+      <div class="cloud-head"><strong>💾 本機硬碟累積存檔</strong>
+        <span class="muted">把「通過」與「修訂」的項目存進這台電腦指定資料夾的「大事紀累積總表.xlsx」，一樣會一直累積、重複存只會更新。可當作雲端的備份，或只存本機。</span></div>
+      <div class="field-row">
+        <button class="ghost" id="btnPickLocal" type="button">選擇本機資料夾</button>
+        <span id="localName" class="muted">尚未選擇</span>
+        <button class="primary" id="btnLocalSave" type="button">存到本機</button>
+        <label class="chk"><input type="checkbox" id="localWithCloud"> 按「存到雲端」時，同時存一份到本機</label>
+      </div>
+      <p class="muted">第一次按「選擇本機資料夾」，選電腦裡要放總表的資料夾（例如「文件」裡新建一個「大事紀」資料夾），再按「允許」即可；平台會記住，之後只要按「存到本機」。請不要選到 Google 雲端硬碟資料夾（那是上面的雲端存檔）。請使用 Chrome 或 Edge 瀏覽器。</p>
+    </div>
     <p id="exportStatus" class="muted" style="color:#1f5fae"></p>
     <p class="muted"><b>建議流程：</b>承辦人先逐筆審查，可自行決定的直接選「通過／修訂／不通過」，需要會議決定的選「提會討論」→ 匯出「會議討論用總表」（只含未審與提會討論的項目）提行政會議 → 會議決議後，在本頁逐筆改選，或在總表 Excel 的「審查結果」欄填入 通過／修訂／不通過 後按「匯入會議審查結果」→ 內容紀要隨時可再修改（會標示「已修改」，可還原）→ 改選「定稿」匯出。</p>
     <p class="muted">審查內容會自動暫存在這台電腦的瀏覽器中，關閉網頁後再開啟仍會保留；換電腦請用「儲存進度檔」。</p>
